@@ -25,6 +25,16 @@ public class Main {
             if (escaped) {
                 current.append(c);
                 escaped = false;
+            } else if (c == '\\' && inDoubleQuote && !inSingleQuote) {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+                    if (next == '"' || next == '\\') {
+                        current.append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                current.append('\\');
             } else if (c == '\\' && !inSingleQuote && !inDoubleQuote) {
                 escaped = true;
             } else if (c == '\'' && !inDoubleQuote) {
