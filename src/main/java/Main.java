@@ -7,12 +7,24 @@ import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 
-record Job(int jobNumber, long pid, String command, String status) {}
+class JobInfo {
+    int jobNumber;
+    long pid;
+    String command;
+    Process process;
+    
+    JobInfo(int jobNumber, long pid, String command, Process process) {
+        this.jobNumber = jobNumber;
+        this.pid = pid;
+        this.command = command;
+        this.process = process;
+    }
+}
 
 public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
     private static int nextJobNumber = 1;
-    private static List<Job> jobs = new ArrayList<>();
+    private static List<JobInfo> jobs = new ArrayList<>();
 
     private static boolean isBuiltin(String cmd) {
         return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs");
@@ -220,7 +232,7 @@ public class Main {
         
         if (isBackground) {
             long pid = process.pid();
-            Job job = new Job(nextJobNumber, pid, originalCommand, "Running");
+            JobInfo job = new JobInfo(nextJobNumber, pid, originalCommand, process);
             jobs.add(job);
             System.out.println("[" + nextJobNumber + "] " + pid);
             nextJobNumber++;
@@ -295,10 +307,12 @@ public class Main {
                     }
                 }
                 case "jobs" -> {
+                    List<JobInfo> toRemove = new ArrayList<>();
                     int jobCount = jobs.size();
                     for (int i = 0; i < jobCount; i++) {
-                        Job job = jobs.get(i);
-                        String status = job.status();
+                        JobInfo job = jobs.get(i);
+                        boolean isAlive = job.process.isAlive();
+                        String status = isAlive ? "Running" : "Done";
                         String paddedStatus = String.format("%-24s", status);
                         char marker;
                         if (i == jobCount - 1) {
@@ -311,7 +325,19 @@ public class Main {
                             // All other jobs
                             marker = ' ';
                         }
-                        System.out.println("[" + job.jobNumber() + "]" + marker + "  " + paddedStatus + job.command());
+                        String displayCommand = job.command;
+                        if (!isAlive) {
+                            // Remove trailing " &" for Done jobs
+                            if (displayCommand.endsWith(" &")) {
+                                displayCommand = displayCommand.substring(0, displayCommand.length() - 2);
+                            }
+                            toRemove.add(job);
+                        }
+                        System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + displayCommand);
+                    }
+                    // Remove completed jobs
+                    for (JobInfo job : toRemove) {
+                        jobs.remove(job);
                     }
                 }
             }
