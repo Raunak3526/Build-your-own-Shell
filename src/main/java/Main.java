@@ -85,7 +85,7 @@ public class Main {
                 System.out.println(currentDirectory);
             } else if (command.startsWith("cd ")) {
                 String path = command.substring(3).trim();
-                File targetDir = new File(path);
+                File targetDir = new File(currentDirectory, path);
                 if (targetDir.exists() && targetDir.isDirectory()) {
                     try {
                         currentDirectory = targetDir.getCanonicalPath();
