@@ -307,8 +307,52 @@ public class Main {
                     }
                 }
                 case "jobs" -> {
-                    reapJobs();
-                    displayJobs();
+                    // Display all running jobs first (in order)
+                    int jobCount = jobs.size();
+                    for (int i = 0; i < jobCount; i++) {
+                        JobInfo job = jobs.get(i);
+                        if (job.process.isAlive()) {
+                            String status = "Running";
+                            String paddedStatus = String.format("%-24s", status);
+                            char marker;
+                            if (i == jobCount - 1) {
+                                marker = '+';
+                            } else if (i == jobCount - 2) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.command);
+                        }
+                    }
+                    
+                    // Then reap and display dead jobs
+                    List<JobInfo> toRemove = new ArrayList<>();
+                    for (int i = 0; i < jobCount; i++) {
+                        JobInfo job = jobs.get(i);
+                        if (!job.process.isAlive()) {
+                            String status = "Done";
+                            String paddedStatus = String.format("%-24s", status);
+                            char marker;
+                            if (i == jobCount - 1) {
+                                marker = '+';
+                            } else if (i == jobCount - 2) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            String displayCommand = job.command;
+                            if (displayCommand.endsWith(" &")) {
+                                displayCommand = displayCommand.substring(0, displayCommand.length() - 2);
+                            }
+                            System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + displayCommand);
+                            toRemove.add(job);
+                        }
+                    }
+                    // Remove completed jobs
+                    for (JobInfo job : toRemove) {
+                        jobs.remove(job);
+                    }
                 }
             }
         } finally {
