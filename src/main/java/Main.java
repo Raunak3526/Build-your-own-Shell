@@ -85,14 +85,21 @@ public class Main {
                 System.out.println(currentDirectory);
             } else if (command.startsWith("cd ")) {
                 String path = command.substring(3).trim();
-                File targetDir = new File(currentDirectory, path);
-                if (targetDir.exists() && targetDir.isDirectory()) {
-                    try {
-                        currentDirectory = targetDir.getCanonicalPath();
-                    } catch (IOException e) {
+                File targetDir;
+                if (new File(path).isAbsolute()) {
+                    targetDir = new File(path);
+                } else {
+                    targetDir = new File(currentDirectory, path);
+                }
+                try {
+                    String resolvedPath = targetDir.getCanonicalPath();
+                    File resolvedDir = new File(resolvedPath);
+                    if (resolvedDir.exists() && resolvedDir.isDirectory()) {
+                        currentDirectory = resolvedPath;
+                    } else {
                         System.out.println("cd: " + path + ": No such file or directory");
                     }
-                } else {
+                } catch (IOException e) {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
             } else {
