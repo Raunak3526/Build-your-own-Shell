@@ -17,11 +17,17 @@ public class Main {
         StringBuilder current = new StringBuilder();
         boolean inSingleQuote = false;
         boolean inDoubleQuote = false;
+        boolean escaped = false;
         
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
             
-            if (c == '\'' && !inDoubleQuote) {
+            if (escaped) {
+                current.append(c);
+                escaped = false;
+            } else if (c == '\\' && !inSingleQuote && !inDoubleQuote) {
+                escaped = true;
+            } else if (c == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
             } else if (c == '"' && !inSingleQuote) {
                 inDoubleQuote = !inDoubleQuote;
@@ -33,6 +39,10 @@ public class Main {
             } else {
                 current.append(c);
             }
+        }
+        
+        if (escaped) {
+            current.append('\\');
         }
         
         if (current.length() > 0) {
