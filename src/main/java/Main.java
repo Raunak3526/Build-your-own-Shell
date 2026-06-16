@@ -31,8 +31,15 @@ public class Main {
             return;
         }
 
+        // Get the directory of the executable
+        File execFile = new File(executablePath);
+        String execDir = execFile.getParent();
+
         ProcessBuilder pb = new ProcessBuilder(cmdParts);
-        pb.command().set(0, executablePath);
+        // Add the executable's directory to the front of PATH so it can be found
+        String currentPath = System.getenv("PATH");
+        String newPath = execDir + File.pathSeparator + currentPath;
+        pb.environment().put("PATH", newPath);
         pb.inheritIO();
         Process process = pb.start();
         process.waitFor();
