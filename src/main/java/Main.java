@@ -295,10 +295,23 @@ public class Main {
                     }
                 }
                 case "jobs" -> {
-                    for (Job job : jobs) {
+                    int jobCount = jobs.size();
+                    for (int i = 0; i < jobCount; i++) {
+                        Job job = jobs.get(i);
                         String status = job.status();
                         String paddedStatus = String.format("%-24s", status);
-                        System.out.println("[" + job.jobNumber() + "]+  " + paddedStatus + job.command());
+                        char marker;
+                        if (i == jobCount - 1) {
+                            // Most recent job
+                            marker = '+';
+                        } else if (i == jobCount - 2) {
+                            // Second most recent job
+                            marker = '-';
+                        } else {
+                            // All other jobs
+                            marker = ' ';
+                        }
+                        System.out.println("[" + job.jobNumber() + "]" + marker + "  " + paddedStatus + job.command());
                     }
                 }
             }
