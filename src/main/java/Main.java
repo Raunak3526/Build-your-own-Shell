@@ -31,6 +31,21 @@ public class Main {
         return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs");
     }
 
+    private static int getNextJobNumber() {
+        boolean[] used = new boolean[jobs.size() + 2];
+        for (JobInfo job : jobs) {
+            if (job.jobNumber > 0 && job.jobNumber < used.length) {
+                used[job.jobNumber] = true;
+            }
+        }
+        for (int i = 1; i < used.length; i++) {
+            if (!used[i]) {
+                return i;
+            }
+        }
+        return jobs.size() + 1;
+    }
+
     private static List<String> parseArguments(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -233,10 +248,10 @@ public class Main {
         
         if (isBackground) {
             long pid = process.pid();
-            JobInfo job = new JobInfo(nextJobNumber, pid, originalCommand, process);
+            int jobNumber = getNextJobNumber();
+            JobInfo job = new JobInfo(jobNumber, pid, originalCommand, process);
             jobs.add(job);
-            System.out.println("[" + nextJobNumber + "] " + pid);
-            nextJobNumber++;
+            System.out.println("[" + jobNumber + "] " + pid);
         } else {
             process.waitFor();
         }
