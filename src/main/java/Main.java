@@ -2,12 +2,43 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
 
     private static boolean isBuiltin(String cmd) {
         return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd");
+    }
+
+    private static List<String> parseArguments(String input) {
+        List<String> args = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuote = false;
+        
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            
+            if (c == '\'' && !inSingleQuote) {
+                inSingleQuote = true;
+            } else if (c == '\'' && inSingleQuote) {
+                inSingleQuote = false;
+            } else if (Character.isWhitespace(c) && !inSingleQuote) {
+                if (current.length() > 0) {
+                    args.add(current.toString());
+                    current = new StringBuilder();
+                }
+            } else {
+                current.append(c);
+            }
+        }
+        
+        if (current.length() > 0) {
+            args.add(current.toString());
+        }
+        
+        return args;
     }
 
     private static String findExecutable(String cmd) {
@@ -66,7 +97,9 @@ public class Main {
             if (command.equals("exit")) {
                 break;
             } else if (command.startsWith("echo ")) {
-                System.out.println(command.substring(5));
+                String argsStr = command.substring(5);
+                List<String> echoArgs = parseArguments(argsStr);
+                System.out.println(String.join(" ", echoArgs));
             } else if (command.equals("echo")) {
                 System.out.println("");
             } else if (command.startsWith("type ")) {
@@ -116,7 +149,8 @@ public class Main {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
             } else {
-                String[] cmdParts = command.split("\\s+");
+                List<String> cmdList = parseArguments(command);
+                String[] cmdParts = cmdList.toArray(new String[0]);
                 executeExternalCommand(cmdParts);
             }
         }
