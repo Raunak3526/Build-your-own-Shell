@@ -400,6 +400,12 @@ public class Main {
                 isBackground = true;
             }
             
+            // Build the display command string before extracting redirects (for job tracking)
+            String displayCommand = String.join(" ", tokens);
+            if (isBackground) {
+                displayCommand = displayCommand + " &";
+            }
+            
             Redirects redirects = extractRedirects(tokens);
             File outputFile = redirects.stdoutFile;
             boolean outputAppend = redirects.stdoutAppend;
@@ -415,8 +421,7 @@ public class Main {
                 runBuiltin(tokens, outputFile, outputAppend, errorFile, redirects.stderrAppend);
             } else {
                 String[] cmdParts = tokens.toArray(new String[0]);
-                String originalCommand = String.join(" ", cmdParts) + (isBackground ? " &" : "");
-                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground, originalCommand);
+                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground, displayCommand);
             }
         }
     }
