@@ -72,7 +72,7 @@ public class Main {
                     }
                 }
             } else {
-                String[] cmdParts = command.split(" ");
+                String[] cmdParts = command.split("\\s+");
                 executeExternalCommand(cmdParts);
             }
         }
