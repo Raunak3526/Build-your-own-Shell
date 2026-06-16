@@ -218,14 +218,12 @@ public class Main {
         return null;
     }
 
-    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend, boolean isBackground, String originalCommand) throws IOException, InterruptedException {
+    private static ProcessBuilder createProcessBuilder(String[] cmdParts) {
         String executablePath = findExecutable(cmdParts[0]);
         if (executablePath == null) {
-            System.err.println(cmdParts[0] + ": command not found");
-            return;
+            return null;
         }
 
-        // Get the directory of the executable
         File execFile = new File(executablePath);
         String execDir = execFile.getParent();
 
@@ -234,6 +232,16 @@ public class Main {
         String newPath = execDir + File.pathSeparator + currentPath;
         pb.environment().put("PATH", newPath);
         pb.directory(new File(currentDirectory));
+        return pb;
+    }
+
+    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend, boolean isBackground, String originalCommand) throws IOException, InterruptedException {
+        ProcessBuilder pb = createProcessBuilder(cmdParts);
+        if (pb == null) {
+            System.err.println(cmdParts[0] + ": command not found");
+            return;
+        }
+
         if (outputFile != null) {
             pb.redirectOutput(outputAppend ? ProcessBuilder.Redirect.appendTo(outputFile) : ProcessBuilder.Redirect.to(outputFile));
         } else {
@@ -254,6 +262,70 @@ public class Main {
             System.out.println("[" + jobNumber + "] " + pid);
         } else {
             process.waitFor();
+        }
+    }
+
+    private static void connectStreams(InputStream from, OutputStream to) {
+        new Thread(() -> {
+            try (InputStream source = from; OutputStream sink = to) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = source.read(buffer)) != -1) {
+                    sink.write(buffer, 0, read);
+                    sink.flush();
+                }
+            } catch (IOException ignored) {
+            }
+        }).start();
+    }
+
+    private static void executePipeline(String[] leftCmd, Redirects leftRedirects, String[] rightCmd, Redirects rightRedirects, boolean isBackground, String originalCommand) throws IOException, InterruptedException {
+        ProcessBuilder leftPb = createProcessBuilder(leftCmd);
+        ProcessBuilder rightPb = createProcessBuilder(rightCmd);
+        if (leftPb == null) {
+            System.err.println(leftCmd[0] + ": command not found");
+            return;
+        }
+        if (rightPb == null) {
+            System.err.println(rightCmd[0] + ": command not found");
+            return;
+        }
+
+        leftPb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+        if (leftRedirects.stderrFile != null) {
+            leftPb.redirectError(leftRedirects.stderrAppend ? ProcessBuilder.Redirect.appendTo(leftRedirects.stderrFile) : ProcessBuilder.Redirect.to(leftRedirects.stderrFile));
+        } else {
+            leftPb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        rightPb.redirectInput(ProcessBuilder.Redirect.PIPE);
+        if (rightRedirects.stdoutFile != null) {
+            rightPb.redirectOutput(rightRedirects.stdoutAppend ? ProcessBuilder.Redirect.appendTo(rightRedirects.stdoutFile) : ProcessBuilder.Redirect.to(rightRedirects.stdoutFile));
+        } else {
+            rightPb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        }
+        if (rightRedirects.stderrFile != null) {
+            rightPb.redirectError(rightRedirects.stderrAppend ? ProcessBuilder.Redirect.appendTo(rightRedirects.stderrFile) : ProcessBuilder.Redirect.to(rightRedirects.stderrFile));
+        } else {
+            rightPb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        Process leftProcess = leftPb.start();
+        Process rightProcess = rightPb.start();
+
+        connectStreams(leftProcess.getInputStream(), rightProcess.getOutputStream());
+
+        if (isBackground) {
+            long pid = rightProcess.pid();
+            int jobNumber = getNextJobNumber();
+            JobInfo job = new JobInfo(jobNumber, pid, originalCommand, rightProcess);
+            jobs.add(job);
+            System.out.println("[" + jobNumber + "] " + pid);
+        } else {
+            leftProcess.getOutputStream().close();
+            rightProcess.getOutputStream().close();
+            rightProcess.waitFor();
+            leftProcess.waitFor();
         }
     }
 
@@ -477,8 +549,19 @@ public class Main {
             } else if (isBuiltin(first)) {
                 runBuiltin(tokens, outputFile, outputAppend, errorFile, redirects.stderrAppend);
             } else {
-                String[] cmdParts = tokens.toArray(new String[0]);
-                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground, displayCommand);
+                int pipeIndex = tokens.indexOf("|");
+                if (pipeIndex != -1) {
+                    List<String> leftTokens = new ArrayList<>(tokens.subList(0, pipeIndex));
+                    List<String> rightTokens = new ArrayList<>(tokens.subList(pipeIndex + 1, tokens.size()));
+                    Redirects leftRedirects = extractRedirects(leftTokens);
+                    Redirects rightRedirects = extractRedirects(rightTokens);
+                    String[] leftCmdParts = leftTokens.toArray(new String[0]);
+                    String[] rightCmdParts = rightTokens.toArray(new String[0]);
+                    executePipeline(leftCmdParts, leftRedirects, rightCmdParts, rightRedirects, isBackground, displayCommand);
+                } else {
+                    String[] cmdParts = tokens.toArray(new String[0]);
+                    executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground, displayCommand);
+                }
             }
         }
     }
