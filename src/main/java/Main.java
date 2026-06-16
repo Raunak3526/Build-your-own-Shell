@@ -265,9 +265,9 @@ public class Main {
         }
     }
 
-    private static void connectStreams(InputStream from, OutputStream to) {
-        new Thread(() -> {
-            try (InputStream source = from; OutputStream sink = to) {
+    private static Thread connectStreams(java.io.InputStream from, java.io.OutputStream to) {
+        Thread t = new Thread(() -> {
+            try (java.io.InputStream source = from; java.io.OutputStream sink = to) {
                 byte[] buffer = new byte[8192];
                 int read;
                 while ((read = source.read(buffer)) != -1) {
@@ -276,7 +276,9 @@ public class Main {
                 }
             } catch (IOException ignored) {
             }
-        }).start();
+        });
+        t.start();
+        return t;
     }
 
     private static void executePipeline(String[] leftCmd, Redirects leftRedirects, String[] rightCmd, Redirects rightRedirects, boolean isBackground, String originalCommand) throws IOException, InterruptedException {
@@ -313,7 +315,7 @@ public class Main {
         Process leftProcess = leftPb.start();
         Process rightProcess = rightPb.start();
 
-        connectStreams(leftProcess.getInputStream(), rightProcess.getOutputStream());
+        Thread pumpThread = connectStreams(leftProcess.getInputStream(), rightProcess.getOutputStream());
 
         if (isBackground) {
             long pid = rightProcess.pid();
@@ -322,10 +324,15 @@ public class Main {
             jobs.add(job);
             System.out.println("[" + jobNumber + "] " + pid);
         } else {
+            // Wait for both processes and the pump thread to finish.
+            // leftProcess's stdin is not used (we don't write to it), so close it.
             leftProcess.getOutputStream().close();
-            rightProcess.getOutputStream().close();
-            rightProcess.waitFor();
+            // Wait for left process to finish producing output
             leftProcess.waitFor();
+            // Wait for the pump thread to flush all data into right process's stdin
+            try { pumpThread.join(); } catch (InterruptedException ignored) {}
+            // Now wait for right process to consume all data
+            rightProcess.waitFor();
         }
     }
 
@@ -534,11 +541,17 @@ public class Main {
             if (isBackground) {
                 displayCommand = displayCommand + " &";
             }
-            
-            Redirects redirects = extractRedirects(tokens);
-            File outputFile = redirects.stdoutFile;
-            boolean outputAppend = redirects.stdoutAppend;
-            File errorFile = redirects.stderrFile;
+
+            // Detect pipe FIRST — before extractRedirects — so redirect tokens on
+            // each pipeline segment are not stripped prematurely from the wrong segment.
+            int pipeIndex = -1;
+            for (int pi = 0; pi < tokens.size(); pi++) {
+                if (tokens.get(pi).equals("|")) {
+                    pipeIndex = pi;
+                    break;
+                }
+            }
+
             if (tokens.isEmpty()) {
                 continue;
             }
@@ -546,18 +559,28 @@ public class Main {
             String first = tokens.get(0);
             if (first.equals("exit")) {
                 break;
-            } else if (isBuiltin(first)) {
-                runBuiltin(tokens, outputFile, outputAppend, errorFile, redirects.stderrAppend);
+            }
+
+            if (pipeIndex != -1) {
+                // Pipeline: split on "|" and extract redirects independently per segment.
+                List<String> leftTokens = new ArrayList<>(tokens.subList(0, pipeIndex));
+                List<String> rightTokens = new ArrayList<>(tokens.subList(pipeIndex + 1, tokens.size()));
+                Redirects leftRedirects = extractRedirects(leftTokens);
+                Redirects rightRedirects = extractRedirects(rightTokens);
+                String[] leftCmdParts = leftTokens.toArray(new String[0]);
+                String[] rightCmdParts = rightTokens.toArray(new String[0]);
+                executePipeline(leftCmdParts, leftRedirects, rightCmdParts, rightRedirects, isBackground, displayCommand);
             } else {
-                int pipeIndex = tokens.indexOf("|");
-                if (pipeIndex != -1) {
-                    List<String> leftTokens = new ArrayList<>(tokens.subList(0, pipeIndex));
-                    List<String> rightTokens = new ArrayList<>(tokens.subList(pipeIndex + 1, tokens.size()));
-                    Redirects leftRedirects = extractRedirects(leftTokens);
-                    Redirects rightRedirects = extractRedirects(rightTokens);
-                    String[] leftCmdParts = leftTokens.toArray(new String[0]);
-                    String[] rightCmdParts = rightTokens.toArray(new String[0]);
-                    executePipeline(leftCmdParts, leftRedirects, rightCmdParts, rightRedirects, isBackground, displayCommand);
+                // No pipe — extract redirects for the whole command then dispatch.
+                Redirects redirects = extractRedirects(tokens);
+                File outputFile = redirects.stdoutFile;
+                boolean outputAppend = redirects.stdoutAppend;
+                File errorFile = redirects.stderrFile;
+                if (tokens.isEmpty()) {
+                    continue;
+                }
+                if (isBuiltin(first)) {
+                    runBuiltin(tokens, outputFile, outputAppend, errorFile, redirects.stderrAppend);
                 } else {
                     String[] cmdParts = tokens.toArray(new String[0]);
                     executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground, displayCommand);
