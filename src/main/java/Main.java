@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 
 public class Main {
+    private static String currentDirectory = System.getProperty("user.dir");
+
     private static boolean isBuiltin(String cmd) {
-        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd");
+        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd");
     }
 
     private static String findExecutable(String cmd) {
@@ -40,6 +42,7 @@ public class Main {
         String currentPath = System.getenv("PATH");
         String newPath = execDir + File.pathSeparator + currentPath;
         pb.environment().put("PATH", newPath);
+        pb.directory(new File(currentDirectory));
         pb.inheritIO();
         Process process = pb.start();
         process.waitFor();
@@ -79,7 +82,19 @@ public class Main {
                     }
                 }
             } else if (command.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
+            } else if (command.startsWith("cd ")) {
+                String path = command.substring(3).trim();
+                File targetDir = new File(path);
+                if (targetDir.exists() && targetDir.isDirectory()) {
+                    try {
+                        currentDirectory = targetDir.getCanonicalPath();
+                    } catch (IOException e) {
+                        System.out.println("cd: " + path + ": No such file or directory");
+                    }
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
             } else {
                 String[] cmdParts = command.split("\\s+");
                 executeExternalCommand(cmdParts);
