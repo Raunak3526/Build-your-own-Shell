@@ -1,10 +1,27 @@
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 
 public class Main {
     private static boolean isBuiltin(String cmd) {
         return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type");
+    }
+
+    private static String findExecutable(String cmd) {
+        String path = System.getenv("PATH");
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        
+        String[] directories = path.split(File.pathSeparator);
+        for (String dir : directories) {
+            File file = new File(dir, cmd);
+            if (file.exists() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+        return null;
     }
 
     public static void main(String[] args) throws IOException {
@@ -33,7 +50,12 @@ public class Main {
                 if (isBuiltin(arg)) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
-                    System.out.println(arg + ": not found");
+                    String executablePath = findExecutable(arg);
+                    if (executablePath != null) {
+                        System.out.println(arg + " is " + executablePath);
+                    } else {
+                        System.out.println(arg + ": not found");
+                    }
                 }
             } else {
                 System.out.println(command + ": command not found");
