@@ -7,9 +7,12 @@ import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 
+record Job(int jobNumber, long pid, String command, String status) {}
+
 public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
     private static int nextJobNumber = 1;
+    private static List<Job> jobs = new ArrayList<>();
 
     private static boolean isBuiltin(String cmd) {
         return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs");
@@ -187,7 +190,7 @@ public class Main {
         return null;
     }
 
-    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend, boolean isBackground) throws IOException, InterruptedException {
+    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend, boolean isBackground, String originalCommand) throws IOException, InterruptedException {
         String executablePath = findExecutable(cmdParts[0]);
         if (executablePath == null) {
             System.err.println(cmdParts[0] + ": command not found");
@@ -217,6 +220,8 @@ public class Main {
         
         if (isBackground) {
             long pid = process.pid();
+            Job job = new Job(nextJobNumber, pid, originalCommand, "Running");
+            jobs.add(job);
             System.out.println("[" + nextJobNumber + "] " + pid);
             nextJobNumber++;
         } else {
@@ -290,7 +295,11 @@ public class Main {
                     }
                 }
                 case "jobs" -> {
-                    // No background jobs are tracked yet.
+                    for (Job job : jobs) {
+                        String status = job.status();
+                        String paddedStatus = String.format("%-24s", status);
+                        System.out.println("[" + job.jobNumber() + "]+  " + paddedStatus + job.command());
+                    }
                 }
             }
         } finally {
@@ -348,7 +357,8 @@ public class Main {
                 runBuiltin(tokens, outputFile, outputAppend, errorFile, redirects.stderrAppend);
             } else {
                 String[] cmdParts = tokens.toArray(new String[0]);
-                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground);
+                String originalCommand = String.join(" ", cmdParts) + (isBackground ? " &" : "");
+                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground, originalCommand);
             }
         }
     }
