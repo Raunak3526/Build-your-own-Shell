@@ -5,7 +5,7 @@ import java.io.InputStreamReader;
 
 public class Main {
     private static boolean isBuiltin(String cmd) {
-        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type");
+        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd");
     }
 
     private static String findExecutable(String cmd) {
@@ -78,6 +78,8 @@ public class Main {
                         System.out.println(arg + ": not found");
                     }
                 }
+            } else if (command.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
             } else {
                 String[] cmdParts = command.split("\\s+");
                 executeExternalCommand(cmdParts);
