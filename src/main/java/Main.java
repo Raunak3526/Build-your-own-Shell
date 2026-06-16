@@ -9,6 +9,7 @@ import java.util.List;
 
 public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
+    private static int nextJobNumber = 1;
 
     private static boolean isBuiltin(String cmd) {
         return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs");
@@ -186,7 +187,7 @@ public class Main {
         return null;
     }
 
-    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend) throws IOException, InterruptedException {
+    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend, boolean isBackground) throws IOException, InterruptedException {
         String executablePath = findExecutable(cmdParts[0]);
         if (executablePath == null) {
             System.err.println(cmdParts[0] + ": command not found");
@@ -213,7 +214,14 @@ public class Main {
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
         Process process = pb.start();
-        process.waitFor();
+        
+        if (isBackground) {
+            long pid = process.pid();
+            System.out.println("[" + nextJobNumber + "] " + pid);
+            nextJobNumber++;
+        } else {
+            process.waitFor();
+        }
     }
 
     private static void runBuiltin(List<String> tokens, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend) throws IOException {
@@ -317,6 +325,14 @@ public class Main {
             }
 
             List<String> tokens = parseArguments(command);
+            
+            // Check for background execution indicator (&)
+            boolean isBackground = false;
+            if (!tokens.isEmpty() && tokens.get(tokens.size() - 1).equals("&")) {
+                tokens.remove(tokens.size() - 1);
+                isBackground = true;
+            }
+            
             Redirects redirects = extractRedirects(tokens);
             File outputFile = redirects.stdoutFile;
             boolean outputAppend = redirects.stdoutAppend;
@@ -332,7 +348,7 @@ public class Main {
                 runBuiltin(tokens, outputFile, outputAppend, errorFile, redirects.stderrAppend);
             } else {
                 String[] cmdParts = tokens.toArray(new String[0]);
-                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend);
+                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend, isBackground);
             }
         }
     }
