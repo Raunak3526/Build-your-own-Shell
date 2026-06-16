@@ -85,6 +85,19 @@ public class Main {
                 System.out.println(currentDirectory);
             } else if (command.startsWith("cd ")) {
                 String path = command.substring(3).trim();
+                
+                // Handle ~ expansion
+                if (path.equals("~") || path.startsWith("~/")) {
+                    String homeDir = System.getenv("HOME");
+                    if (homeDir != null) {
+                        if (path.equals("~")) {
+                            path = homeDir;
+                        } else {
+                            path = homeDir + path.substring(1);
+                        }
+                    }
+                }
+                
                 File targetDir;
                 if (new File(path).isAbsolute()) {
                     targetDir = new File(path);
