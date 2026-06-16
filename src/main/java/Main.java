@@ -11,7 +11,7 @@ public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
 
     private static boolean isBuiltin(String cmd) {
-        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd");
+        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs");
     }
 
     private static List<String> parseArguments(String input) {
@@ -280,6 +280,9 @@ public class Main {
                     } catch (IOException e) {
                         System.err.println("cd: " + path + ": No such file or directory");
                     }
+                }
+                case "jobs" -> {
+                    // No background jobs are tracked yet.
                 }
             }
         } finally {
