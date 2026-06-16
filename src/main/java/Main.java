@@ -24,7 +24,21 @@ public class Main {
         return null;
     }
 
-    public static void main(String[] args) throws IOException {
+    private static void executeExternalCommand(String[] cmdParts) throws IOException, InterruptedException {
+        String executablePath = findExecutable(cmdParts[0]);
+        if (executablePath == null) {
+            System.out.println(cmdParts[0] + ": command not found");
+            return;
+        }
+
+        ProcessBuilder pb = new ProcessBuilder(cmdParts);
+        pb.command().set(0, executablePath);
+        pb.inheritIO();
+        Process process = pb.start();
+        process.waitFor();
+    }
+
+    public static void main(String[] args) throws IOException, InterruptedException {
         BufferedReader reader = new BufferedReader(
                 new InputStreamReader(System.in));
 
@@ -58,7 +72,8 @@ public class Main {
                     }
                 }
             } else {
-                System.out.println(command + ": command not found");
+                String[] cmdParts = command.split(" ");
+                executeExternalCommand(cmdParts);
             }
         }
     }
