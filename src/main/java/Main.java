@@ -69,31 +69,53 @@ public class Main {
         return file.isAbsolute() ? file : new File(currentDirectory, path);
     }
 
-    private static File extractOutputRedirect(List<String> tokens) {
-        for (int i = 0; i < tokens.size(); i++) {
+    private static File[] extractRedirects(List<String> tokens) {
+        File stdoutFile = null;
+        File stderrFile = null;
+
+        for (int i = 0; i < tokens.size();) {
             String tok = tokens.get(i);
+            String filename = null;
             if (tok.equals(">") || tok.equals("1>")) {
                 if (i + 1 < tokens.size()) {
-                    String filename = tokens.get(i + 1);
+                    filename = tokens.get(i + 1);
                     tokens.remove(i + 1);
-                    tokens.remove(i);
-                    return resolvePath(filename);
                 }
                 tokens.remove(i);
-                return null;
+                stdoutFile = filename != null ? resolvePath(filename) : null;
+                continue;
+            }
+            if (tok.equals("2>")) {
+                if (i + 1 < tokens.size()) {
+                    filename = tokens.get(i + 1);
+                    tokens.remove(i + 1);
+                }
+                tokens.remove(i);
+                stderrFile = filename != null ? resolvePath(filename) : null;
+                continue;
             }
             if (tok.startsWith("1>") && tok.length() > 2) {
-                String filename = tok.substring(2);
+                filename = tok.substring(2);
                 tokens.remove(i);
-                return resolvePath(filename);
+                stdoutFile = resolvePath(filename);
+                continue;
+            }
+            if (tok.startsWith("2>") && tok.length() > 2) {
+                filename = tok.substring(2);
+                tokens.remove(i);
+                stderrFile = resolvePath(filename);
+                continue;
             }
             if (tok.startsWith(">") && tok.length() > 1) {
-                String filename = tok.substring(1);
+                filename = tok.substring(1);
                 tokens.remove(i);
-                return resolvePath(filename);
+                stdoutFile = resolvePath(filename);
+                continue;
             }
+            i++;
         }
-        return null;
+
+        return new File[] { stdoutFile, stderrFile };
     }
 
     private static String findExecutable(String cmd) {
@@ -112,7 +134,7 @@ public class Main {
         return null;
     }
 
-    private static void executeExternalCommand(String[] cmdParts, File outputFile) throws IOException, InterruptedException {
+    private static void executeExternalCommand(String[] cmdParts, File outputFile, File errorFile) throws IOException, InterruptedException {
         String executablePath = findExecutable(cmdParts[0]);
         if (executablePath == null) {
             System.err.println(cmdParts[0] + ": command not found");
@@ -130,23 +152,32 @@ public class Main {
         pb.directory(new File(currentDirectory));
         if (outputFile != null) {
             pb.redirectOutput(outputFile);
-            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         } else {
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        }
+        if (errorFile != null) {
+            pb.redirectError(errorFile);
+        } else {
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
         Process process = pb.start();
         process.waitFor();
     }
 
-    private static void runBuiltin(List<String> tokens, File outputFile) throws IOException {
+    private static void runBuiltin(List<String> tokens, File outputFile, File errorFile) throws IOException {
         String cmd = tokens.get(0);
         PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
         PrintStream fileOut = null;
+        PrintStream fileErr = null;
         try {
             if (outputFile != null) {
                 fileOut = new PrintStream(new FileOutputStream(outputFile, false));
                 System.setOut(fileOut);
+            }
+            if (errorFile != null) {
+                fileErr = new PrintStream(new FileOutputStream(errorFile, false));
+                System.setErr(fileErr);
             }
             switch (cmd) {
                 case "echo" -> {
@@ -204,6 +235,10 @@ public class Main {
                 fileOut.close();
                 System.setOut(originalOut);
             }
+            if (fileErr != null) {
+                fileErr.close();
+                System.setErr(originalErr);
+            }
         }
     }
 
@@ -227,7 +262,9 @@ public class Main {
             }
 
             List<String> tokens = parseArguments(command);
-            File outputFile = extractOutputRedirect(tokens);
+            File[] redirects = extractRedirects(tokens);
+            File outputFile = redirects[0];
+            File errorFile = redirects[1];
             if (tokens.isEmpty()) {
                 continue;
             }
@@ -236,10 +273,10 @@ public class Main {
             if (first.equals("exit")) {
                 break;
             } else if (isBuiltin(first)) {
-                runBuiltin(tokens, outputFile);
+                runBuiltin(tokens, outputFile, errorFile);
             } else {
                 String[] cmdParts = tokens.toArray(new String[0]);
-                executeExternalCommand(cmdParts, outputFile);
+                executeExternalCommand(cmdParts, outputFile, errorFile);
             }
         }
     }
