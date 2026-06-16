@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 class JobInfo {
     int jobNumber;
@@ -312,7 +313,7 @@ public class Main {
                     int jobCount = jobs.size();
                     for (int i = 0; i < jobCount; i++) {
                         JobInfo job = jobs.get(i);
-                        boolean isAlive = job.process.isAlive();
+                        boolean isAlive = isProcessAlive(job.process);
                         String status = isAlive ? "Running" : "Done";
                         String paddedStatus = String.format("%-24s", status);
                         
@@ -354,12 +355,22 @@ public class Main {
         }
     }
 
+    private static boolean isProcessAlive(Process process) {
+        try {
+            // Non-blocking check: if waitFor returns true, process has exited
+            return !process.waitFor(0, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            // If interrupted, assume still alive
+            return true;
+        }
+    }
+
     private static void reapJobs() {
         List<JobInfo> toRemove = new ArrayList<>();
         int jobCount = jobs.size();
         for (int i = 0; i < jobCount; i++) {
             JobInfo job = jobs.get(i);
-            boolean isAlive = job.process.isAlive();
+            boolean isAlive = isProcessAlive(job.process);
             if (!isAlive) {
                 String status = "Done";
                 String paddedStatus = String.format("%-24s", status);
