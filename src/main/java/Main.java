@@ -307,49 +307,36 @@ public class Main {
                     }
                 }
                 case "jobs" -> {
-                    // Display all running jobs first (in order)
+                    // Display all jobs in job number order with markers based on current list
+                    List<JobInfo> toRemove = new ArrayList<>();
                     int jobCount = jobs.size();
                     for (int i = 0; i < jobCount; i++) {
                         JobInfo job = jobs.get(i);
-                        if (job.process.isAlive()) {
-                            String status = "Running";
-                            String paddedStatus = String.format("%-24s", status);
-                            char marker;
-                            if (i == jobCount - 1) {
-                                marker = '+';
-                            } else if (i == jobCount - 2) {
-                                marker = '-';
-                            } else {
-                                marker = ' ';
-                            }
-                            System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.command);
+                        boolean isAlive = job.process.isAlive();
+                        String status = isAlive ? "Running" : "Done";
+                        String paddedStatus = String.format("%-24s", status);
+                        
+                        // Calculate marker based on position in current list
+                        char marker;
+                        if (i == jobCount - 1) {
+                            marker = '+';
+                        } else if (i == jobCount - 2) {
+                            marker = '-';
+                        } else {
+                            marker = ' ';
                         }
-                    }
-                    
-                    // Then reap and display dead jobs
-                    List<JobInfo> toRemove = new ArrayList<>();
-                    for (int i = 0; i < jobCount; i++) {
-                        JobInfo job = jobs.get(i);
-                        if (!job.process.isAlive()) {
-                            String status = "Done";
-                            String paddedStatus = String.format("%-24s", status);
-                            char marker;
-                            if (i == jobCount - 1) {
-                                marker = '+';
-                            } else if (i == jobCount - 2) {
-                                marker = '-';
-                            } else {
-                                marker = ' ';
-                            }
-                            String displayCommand = job.command;
+                        
+                        String displayCommand = job.command;
+                        if (!isAlive) {
+                            // Remove trailing " &" for Done jobs
                             if (displayCommand.endsWith(" &")) {
                                 displayCommand = displayCommand.substring(0, displayCommand.length() - 2);
                             }
-                            System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + displayCommand);
                             toRemove.add(job);
                         }
+                        System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + displayCommand);
                     }
-                    // Remove completed jobs
+                    // Remove completed jobs after displaying all
                     for (JobInfo job : toRemove) {
                         jobs.remove(job);
                     }
