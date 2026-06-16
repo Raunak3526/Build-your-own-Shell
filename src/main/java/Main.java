@@ -73,6 +73,7 @@ public class Main {
         File stdoutFile;
         boolean stdoutAppend;
         File stderrFile;
+        boolean stderrAppend;
     }
 
     private static Redirects extractRedirects(List<String> tokens) {
@@ -108,6 +109,17 @@ public class Main {
                 }
                 tokens.remove(i);
                 redirects.stderrFile = filename != null ? resolvePath(filename) : null;
+                redirects.stderrAppend = false;
+                continue;
+            }
+            if (tok.equals("2>>")) {
+                if (i + 1 < tokens.size()) {
+                    filename = tokens.get(i + 1);
+                    tokens.remove(i + 1);
+                }
+                tokens.remove(i);
+                redirects.stderrFile = filename != null ? resolvePath(filename) : null;
+                redirects.stderrAppend = true;
                 continue;
             }
             if (tok.startsWith("1>>") && tok.length() > 3) {
@@ -124,10 +136,18 @@ public class Main {
                 redirects.stdoutAppend = true;
                 continue;
             }
+            if (tok.startsWith("2>>") && tok.length() > 3) {
+                filename = tok.substring(3);
+                tokens.remove(i);
+                redirects.stderrFile = resolvePath(filename);
+                redirects.stderrAppend = true;
+                continue;
+            }
             if (tok.startsWith("2>") && tok.length() > 2) {
                 filename = tok.substring(2);
                 tokens.remove(i);
                 redirects.stderrFile = resolvePath(filename);
+                redirects.stderrAppend = false;
                 continue;
             }
             if (tok.startsWith("1>") && tok.length() > 2) {
@@ -166,7 +186,7 @@ public class Main {
         return null;
     }
 
-    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile) throws IOException, InterruptedException {
+    private static void executeExternalCommand(String[] cmdParts, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend) throws IOException, InterruptedException {
         String executablePath = findExecutable(cmdParts[0]);
         if (executablePath == null) {
             System.err.println(cmdParts[0] + ": command not found");
@@ -188,7 +208,7 @@ public class Main {
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
         if (errorFile != null) {
-            pb.redirectError(errorFile);
+            pb.redirectError(errorAppend ? ProcessBuilder.Redirect.appendTo(errorFile) : ProcessBuilder.Redirect.to(errorFile));
         } else {
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
@@ -196,7 +216,7 @@ public class Main {
         process.waitFor();
     }
 
-    private static void runBuiltin(List<String> tokens, File outputFile, boolean outputAppend, File errorFile) throws IOException {
+    private static void runBuiltin(List<String> tokens, File outputFile, boolean outputAppend, File errorFile, boolean errorAppend) throws IOException {
         String cmd = tokens.get(0);
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
@@ -208,7 +228,7 @@ public class Main {
                 System.setOut(fileOut);
             }
             if (errorFile != null) {
-                fileErr = new PrintStream(new FileOutputStream(errorFile, false));
+                fileErr = new PrintStream(new FileOutputStream(errorFile, errorAppend));
                 System.setErr(fileErr);
             }
             switch (cmd) {
@@ -306,10 +326,10 @@ public class Main {
             if (first.equals("exit")) {
                 break;
             } else if (isBuiltin(first)) {
-                runBuiltin(tokens, outputFile, outputAppend, errorFile);
+                runBuiltin(tokens, outputFile, outputAppend, errorFile, redirects.stderrAppend);
             } else {
                 String[] cmdParts = tokens.toArray(new String[0]);
-                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile);
+                executeExternalCommand(cmdParts, outputFile, outputAppend, errorFile, redirects.stderrAppend);
             }
         }
     }
