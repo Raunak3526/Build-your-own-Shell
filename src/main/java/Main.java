@@ -307,38 +307,8 @@ public class Main {
                     }
                 }
                 case "jobs" -> {
-                    List<JobInfo> toRemove = new ArrayList<>();
-                    int jobCount = jobs.size();
-                    for (int i = 0; i < jobCount; i++) {
-                        JobInfo job = jobs.get(i);
-                        boolean isAlive = job.process.isAlive();
-                        String status = isAlive ? "Running" : "Done";
-                        String paddedStatus = String.format("%-24s", status);
-                        char marker;
-                        if (i == jobCount - 1) {
-                            // Most recent job
-                            marker = '+';
-                        } else if (i == jobCount - 2) {
-                            // Second most recent job
-                            marker = '-';
-                        } else {
-                            // All other jobs
-                            marker = ' ';
-                        }
-                        String displayCommand = job.command;
-                        if (!isAlive) {
-                            // Remove trailing " &" for Done jobs
-                            if (displayCommand.endsWith(" &")) {
-                                displayCommand = displayCommand.substring(0, displayCommand.length() - 2);
-                            }
-                            toRemove.add(job);
-                        }
-                        System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + displayCommand);
-                    }
-                    // Remove completed jobs
-                    for (JobInfo job : toRemove) {
-                        jobs.remove(job);
-                    }
+                    reapJobs();
+                    displayJobs();
                 }
             }
         } finally {
@@ -353,11 +323,60 @@ public class Main {
         }
     }
 
+    private static void reapJobs() {
+        List<JobInfo> toRemove = new ArrayList<>();
+        int jobCount = jobs.size();
+        for (int i = 0; i < jobCount; i++) {
+            JobInfo job = jobs.get(i);
+            boolean isAlive = job.process.isAlive();
+            if (!isAlive) {
+                String status = "Done";
+                String paddedStatus = String.format("%-24s", status);
+                char marker;
+                if (i == jobCount - 1) {
+                    marker = '+';
+                } else if (i == jobCount - 2) {
+                    marker = '-';
+                } else {
+                    marker = ' ';
+                }
+                String displayCommand = job.command;
+                if (displayCommand.endsWith(" &")) {
+                    displayCommand = displayCommand.substring(0, displayCommand.length() - 2);
+                }
+                System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + displayCommand);
+                toRemove.add(job);
+            }
+        }
+        for (JobInfo job : toRemove) {
+            jobs.remove(job);
+        }
+    }
+
+    private static void displayJobs() {
+        int jobCount = jobs.size();
+        for (int i = 0; i < jobCount; i++) {
+            JobInfo job = jobs.get(i);
+            String status = "Running";
+            String paddedStatus = String.format("%-24s", status);
+            char marker;
+            if (i == jobCount - 1) {
+                marker = '+';
+            } else if (i == jobCount - 2) {
+                marker = '-';
+            } else {
+                marker = ' ';
+            }
+            System.out.println("[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.command);
+        }
+    }
+
     public static void main(String[] args) throws IOException, InterruptedException {
         BufferedReader reader = new BufferedReader(
                 new InputStreamReader(System.in));
 
         while (true) {
+            reapJobs();
             System.out.print("$ ");
             System.out.flush();
 
